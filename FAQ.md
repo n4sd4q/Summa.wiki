@@ -30,11 +30,10 @@ differences:
 
 ## Can an index appear twice in the result?
 
-No, as in numpy: `"i->ii"` gives `Einsum::outrep`. To put a vector on a diagonal, multiply it by the identity matrix
-(or use `DiagonalMatrix`):
+Yes: the result is put on a diagonal. (In numpy it is an error.)
 
 ```mathematica
-Einsum["i,ij->ij", {a, b}, IdentityMatrix[2]]
+Einsum["i->ii", {a, b}]
 ```
 
 ```math
@@ -59,7 +58,8 @@ A wrong einsum prints one message, and gives `$Failed`; two messages are only wa
 | `Einsum::ell` | `"...i...->"` | two ellipses in one subscript |
 | `Einsum::ellout` | `"...i->i"` with a matrix | the ellipsis stands for indices, so the result must have `...` |
 | `Einsum::dim` | `"ij,jk->ik"` with a 2×2 and a 3×3 matrix | an index has two dimensions, and neither is 1 |
-| `Einsum::outrep` | `"i->ii"` | an index twice in the result |
+| `Einsum::group` | `"ij->(i...)j"` | the parentheses of the result must enclose indices, not the ellipsis |
+| `Einsum::operations` | `"Operations" -> Min` | the operations are a pair, such as `{Min, Plus}` |
 | `Einsum::outnf` | `"ij->iz"` | an index of the result that no tensor has |
 | `Einsum::path` | `"Path" -> {{1, 2}}` for three tensors | a path that does not contract everything, or an unknown method |
 | `Einsum::array` | `{{1, 2}, {3}}` | a tensor that is not a rectangular array |
@@ -102,17 +102,20 @@ and the options. It also keeps the order, its cost and its drawings at hand (`ef
 
 ## Why not TensorContract or EinsteinSummation?
 
-Because of the indices repeated more than twice. `TensorContract` can sum over three slots and more
-(`TensorContract[TensorProduct[x, y, z], {{1, 2, 3}}]` is $\sum_i x_iy_iz_i$), but it builds the whole outer product
-first: for `"ai,bi,ci->abc"` with three 40×8 matrices, 262 MB and 0.37 s, against 1.6 ms for `Einsum` (Mathematica 15,
-one machine). It cannot keep a shared index in the result. The resource function `EinsteinSummation` refuses an index
+Because of the indices repeated more than twice, and of the names. When every index joins two tensors, `TensorContract` does
+the job: write the product as `Inactive[TensorProduct][...]` and `Activate` the whole, so that it does not build
+the outer product; you give the positions of the slots, and the order of the tensors is yours to choose. An index in three
+tensors is another matter: `TensorContract` can sum over three slots and more
+(`TensorContract[TensorProduct[x, y, z], {{1, 2, 3}}]` is $\sum_i x_iy_iz_i$), but in every form it builds the whole outer
+product first: for `"ai,bi,ci->abc"` with three 40×8 matrices, 262 MB for a result of half a megabyte.
+And it cannot keep a shared index in the result, as a batch index. The resource function `EinsteinSummation` refuses an index
 that appears three times (`{{i}, {i}, {i}} -> {}`) and a batch index kept in the result
 (`{{k, a, b}, {k, b, c}} -> {k, a, c}`). See [Repeated indices](Repeated-Indices#without-summa).
 
 ## How large can a network be?
 
-Any number of tensors: the exact search of the order goes up to eight tensors by default and fourteen on request, the
-greedy search beyond. The limit is the memory of the largest intermediate tensor, which `EinsumPath` gives before
+Any number of tensors: the exact search of the order goes up to eight tensors by default and fourteen on request;
+beyond, the order is the cheaper of a greedy one and of the one in which the tensors are written. The limit is the memory of the largest intermediate tensor, which `EinsumPath` gives before
 computing (`"LargestIntermediate"`, in entries). See [Orders and costs](Orders-and-Costs#large-networks).
 
 ## How do I cite Summa?

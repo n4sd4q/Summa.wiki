@@ -58,8 +58,8 @@ $$C(S)=\min_{S_1\cup S_2=S}\Big[C(S_1)+C(S_2)+\prod_{l\in K(S_1)\cup K(S_2)}d_l\
 over the disjoint $S_1$, $S_2$, with $C=0$ for a single tensor and $d_l$ the dimension of the index $l$: $3^n$ terms for
 $n$ tensors. The greedy search, as in opt_einsum, contracts at each step the pair that shares an index and whose result
 is smallest compared to the two tensors, the flops breaking ties, and takes an outer product only when no pair shares an
-index. `Automatic` is the exact search up to eight tensors and the greedy one beyond; `"Optimal"` is accepted up to
-fourteen.
+index. `Automatic` is the exact search up to eight tensors and, beyond, the cheaper of the greedy order and of the one in which
+the tensors are written; `"Optimal"` is accepted up to fourteen.
 
 ## Lowering
 
@@ -73,8 +73,9 @@ otherwise; the others are free. Then
 - if both tensors have the same indices, some summed and some kept: the product in the layout of one tensor and
   `Total` over the summed levels, used when the batched product would have to transpose (`Reduce`);
 - with no batch index: the product of two matrices, (free × summed) and (summed × free), by BLAS (`Dot`);
-- with batch indices: a batch of matrix products, `MapThread[Dot, ...]` or products of whole arrays and `Total`, chosen
-  by a cost model (`Batch`; the option `"BatchMethod"`).
+- with batch indices: a batch of matrix products, `MapThread[Dot, ...]` or, for many small matrices, products of vectors as
+  long as the batch, with the batch index moved to the last place; chosen by a cost model (`Batch`; the option
+  `"BatchMethod"`).
 
 For the last two, the order of the two tensors, of the batch indices and of the summed indices (eight choices) is the
 one that transposes the least data, with the transpose of the result in the last step; then each tensor needs at most
@@ -104,7 +105,8 @@ only computes; the cache keeps up to 2000 plans, starts again when full, and `Ei
 
 ## How it is checked
 
-The tests (`wolfram -script Tests/RunTests.wls`, 735 of them) compare `Einsum` with `numpy.einsum` on 213 contractions
-computed in exact integer arithmetic, each with every order and every kernel, and with an explicit sum in machine
-precision, real and complex; on 40 networks the exact search must cost as little as an exhaustive search over all
-orders, and the greedy one no less.
+The tests (`wolfram -script Tests/RunTests.wls`, 738 of them) compare `Einsum` with `numpy.einsum` on 213 contractions
+computed in exact integer arithmetic: 63 chosen to cover every kernel, each with the optimal, the greedy and the written
+order and with both methods for batches, and 150 random ones. Another 21 are compared with the sum written out, in machine
+precision, real and complex. On 40 networks the cost of the optimal order equals the lowest one found by an exhaustive
+search of all the orders, and the greedy one is never cheaper.
